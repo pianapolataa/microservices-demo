@@ -1,0 +1,33 @@
+# Two Services over the one productcatalogservice Deployment, split by the pods' version label.
+apiVersion: v1
+kind: Service
+metadata:
+  name: productcatalogservice-old
+  labels:
+    app: productcatalogservice
+spec:
+  type: ClusterIP
+  selector:
+    app: productcatalogservice
+    version: old
+  ports:
+  - name: grpc
+    port: 3550
+    targetPort: 3550
+---
+# No pods match this yet: it fills once workers are updated to version=new.
+apiVersion: v1
+kind: Service
+metadata:
+  name: productcatalogservice-new
+  labels:
+    app: productcatalogservice
+spec:
+  type: ClusterIP
+  selector:
+    app: productcatalogservice
+    version: new
+  ports:
+  - name: grpc
+    port: 3550
+    targetPort: 3550

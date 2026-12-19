@@ -1,0 +1,130 @@
+# Online Boutique, with shipping and product catalog set up for versioned updates.
+# Each has one Deployment (its pods are the workers) and two Services (-old, -new).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: consistent-updates
+
+resources:
+- namespace.yaml
+- ../../kustomize/base
+- shippingservice.yaml
+- productcatalogservice.yaml
+- grpc-client.yaml
+
+# No background traffic, so every logged request comes from a call we made.
+components:
+- ../../kustomize/components/without-loadgenerator
+
+# Built from src/ by deploy.sh; the other services use the published images.
+images:
+- name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/shippingservice
+  newName: consistent-updates/shippingservice
+  newTag: old
+- name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/productcatalogservice
+  newName: consistent-updates/productcatalogservice
+  newTag: old
+
+# 3 workers for every service. redis-cart stays at 1: it is cart's data store, not a worker.
+replicas:
+- name: adservice
+  count: 3
+- name: cartservice
+  count: 3
+- name: checkoutservice
+  count: 3
+- name: currencyservice
+  count: 3
+- name: emailservice
+  count: 3
+- name: frontend
+  count: 3
+- name: paymentservice
+  count: 3
+- name: productcatalogservice
+  count: 3
+- name: recommendationservice
+  count: 3
+- name: shippingservice
+  count: 3
+
+patches:
+# Label the workers' version. It is deliberately not in the Deployment's selector,
+# which is immutable and must match both versions during an update.
+- target:
+    kind: Deployment
+    name: shippingservice|productcatalogservice
+  patch: |-
+    - op: add
+      path: /spec/template/metadata/labels/version
+      value: old
+    - op: add
+      path: /spec/template/spec/containers/0/imagePullPolicy
+      value: Never
+
+# The upstream 128Mi limit gets cartservice OOM-killed after a few hours, and requests in flight fail.
+- target:
+    kind: Deployment
+    name: cartservice
+  patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/limits/memory
+      value: 512Mi
+
+# Replace the single unversioned Services with the -old/-new pairs.
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: shippingservice
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: productcatalogservice
+
+# Send every caller to the old version.
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: frontend
+    spec:
+      template:
+        spec:
+          containers:
+          - name: server
+            env:
+            - name: SHIPPING_SERVICE_ADDR
+              value: shippingservice-old:50051
+            - name: PRODUCT_CATALOG_SERVICE_ADDR
+              value: productcatalogservice-old:3550
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: checkoutservice
+    spec:
+      template:
+        spec:
+          containers:
+          - name: server
+            env:
+            - name: SHIPPING_SERVICE_ADDR
+              value: shippingservice-old:50051
+            - name: PRODUCT_CATALOG_SERVICE_ADDR
+              value: productcatalogservice-old:3550
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: recommendationservice
+    spec:
+      template:
+        spec:
+          containers:
+          - name: server
+            env:
+            - name: PRODUCT_CATALOG_SERVICE_ADDR
+              value: productcatalogservice-old:3550

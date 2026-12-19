@@ -1,0 +1,13 @@
+# Pod with grpcurl and the demo protos, for calling services directly.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: grpc-client
+  labels:
+    app: grpc-client
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+  - name: grpc-client
+    image: consistent-updates/grpc-client:dev
+    imagePullPolicy: Never

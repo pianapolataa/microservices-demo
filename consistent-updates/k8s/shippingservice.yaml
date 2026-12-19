@@ -1,0 +1,33 @@
+# Two Services over the one shippingservice Deployment, split by the pods' version label.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shippingservice-old
+  labels:
+    app: shippingservice
+spec:
+  type: ClusterIP
+  selector:
+    app: shippingservice
+    version: old
+  ports:
+  - name: grpc
+    port: 50051
+    targetPort: 50051
+---
+# No pods match this yet: it fills once workers are updated to version=new.
+apiVersion: v1
+kind: Service
+metadata:
+  name: shippingservice-new
+  labels:
+    app: shippingservice
+spec:
+  type: ClusterIP
+  selector:
+    app: shippingservice
+    version: new
+  ports:
+  - name: grpc
+    port: 50051
+    targetPort: 50051
